@@ -47,7 +47,7 @@ Upstream publishes no container image, so this package wraps a third-party one t
 | ------------ | --------------------------------------------- |
 | `main`       | The `primary` daemon — the one to `attach` to |
 
-The daemon runs with `JAVA_TOOL_OPTIONS=-XX:-UseBASE64Intrinsics` in every variant, which mitigates Java4Shell (CVE-2026-114938) on x86-64 CPUs with AVX-512 VBMI; ARM64 is not affected. The JVM logs `Picked up JAVA_TOOL_OPTIONS: -XX:-UseBASE64Intrinsics` each time Frigate starts.
+The image uses the Java runtime bundled in the signed upstream Debian package.
 
 The package declares `hardwareAcceleration`, which is what gets `/dev/dri`, `/dev/nvidia*`, and `/dev/kfd` into the container. It ships as three build variants under one package id, and StartOS installs the most hardware-specific one a given server qualifies for:
 
@@ -57,9 +57,9 @@ The package declares `hardwareAcceleration`, which is what gets `/dev/dri`, `/de
 | `nvidia`  | default | an `nvidia` GPU      | CUDA, via the NVIDIA container runtime             |
 | `amd`     | `-rocm` | an `amdgpu` GPU      | ROCm OpenCL                                        |
 
-`generic` carries no hardware requirement deliberately: it is the variant every server can install, and Frigate falls back to CPU when it finds no usable OpenCL device.
+`generic` carries no hardware requirement deliberately: it is the variant every server can install, and Frigate falls back to CPU in Auto mode when it finds no usable OpenCL device.
 
-**The Intel path is narrower than "has an Intel iGPU".** The image bundles a current `intel-compute-runtime`, which supports Gen12 (Tiger Lake / Arc / Xe) and newer only — Intel moved Gen8–Gen11 to a separate legacy runtime that this image does not carry. On an older iGPU the runtime refuses the device outright (`FATAL: Unknown device: deviceId: <id>`), `clinfo` reports zero platforms, and Frigate logs `Using CPU backend for scanning (no GPU detected)` and proceeds on CPU. Verified on a Comet Lake UHD (Gen9.5, PCI `8086:9bca`), which does **not** work. Nothing breaks; it is simply slower than the hardware suggests.
+**The Intel path is narrower than "has an Intel iGPU".** The image bundles a current `intel-compute-runtime`, which supports Gen12 (Tiger Lake / Arc / Xe) and newer only — Intel moved Gen8–Gen11 to a separate legacy runtime that this image does not carry. On an older iGPU the runtime refuses the device outright (`FATAL: Unknown device: deviceId: <id>`), `clinfo` reports zero platforms, and Frigate logs `Using CPU backend for scanning (no GPU detected)` and proceeds on CPU. Verified on a Comet Lake UHD (Gen9.5, PCI `8086:9bca`), which does **not** work. Set **Compute Backend** to **Auto** or **CPU** on an unsupported device. Explicit **GPU** mode requires a usable GPU to start.
 
 ## Volume and Data Layout
 
@@ -91,7 +91,7 @@ One model, `config.toml`, and the package owns roughly half of it. The other hal
 | `core.dataDir`                 | `/root/.bitcoin`, where Bitcoin's `public` volume is mounted        |
 | `core.zmqSequenceEndpoint`     | Bitcoin's ZMQ sequence address, resolved live                       |
 | `server.tcp`                   | always `tcp://[::]:50001`, so the listener accepts IPv4 and IPv6    |
-| `server.backendElectrumServer` | the selected backend's address, or empty when none is selected      |
+| `server.backendElectrumServer` | the selected backend's address, omitted when none is available      |
 | `limits.excludedSubnets`       | upstream loopback defaults plus StartOS's current TLS-proxy address |
 
 `index.startHeight`, `index.cacheSize`, `scan.computeBackend`, and `scan.batchSize` are seeded once and thereafter belong to the **Configure Frigate** action. Those four are watched rather than rewritten: a hand edit survives, and changing any of them — by hand or through the action — restarts Frigate so the new value takes effect, since Frigate never re-reads its config while running.

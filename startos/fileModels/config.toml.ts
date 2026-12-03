@@ -80,11 +80,10 @@ const shape = z.looseObject({
   server: z
     .looseObject({
       tcp: z.literal(tcpListener).catch(tcpListener),
-      backendElectrumServer: z.string().catch(''),
+      backendElectrumServer: z.string().min(1).optional().catch(undefined),
     })
     .catch({
       tcp: tcpListener,
-      backendElectrumServer: '',
     }),
 })
 
@@ -120,7 +119,6 @@ export const createDefaultConfig = async (effects: T.Effects) => {
       },
       server: {
         tcp: tcpListener,
-        backendElectrumServer: '',
       },
     })
   }
