@@ -19,10 +19,10 @@ export const store = FileHelper.json(
 
 export async function ensureStore(effects: T.Effects) {
   if (await store.read().once()) return
-  const existingConfig = await config.read().once()
-  const electrumServer: ElectrumServerType = existingConfig
-    ? (legacyElectrumServerByUrl[existingConfig.server.backendElectrumServer] ??
-      'none')
+  const existingBackend = (await config.read().once())?.server
+    .backendElectrumServer
+  const electrumServer: ElectrumServerType = existingBackend
+    ? (legacyElectrumServerByUrl[existingBackend] ?? 'none')
     : 'none'
   await store.write(effects, { electrumServer })
 }

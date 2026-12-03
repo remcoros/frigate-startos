@@ -47,7 +47,7 @@ Upstream publishes no container image, so this package wraps a third-party one t
 | ------------ | --------------------------------------------- |
 | `main`       | The `primary` daemon — the one to `attach` to |
 
-The daemon runs with `JAVA_TOOL_OPTIONS=-XX:-UseBASE64Intrinsics` in every variant, which mitigates Java4Shell (CVE-2026-114938) on x86-64 CPUs with AVX-512 VBMI; ARM64 is not affected. The JVM logs `Picked up JAVA_TOOL_OPTIONS: -XX:-UseBASE64Intrinsics` each time Frigate starts.
+The image uses the Java runtime bundled in the signed upstream Debian package.
 
 The package declares `hardwareAcceleration`, which is what gets `/dev/dri`, `/dev/nvidia*`, and `/dev/kfd` into the container. It ships as three build variants under one package id, and StartOS installs the most hardware-specific one a given server qualifies for:
 
@@ -57,9 +57,9 @@ The package declares `hardwareAcceleration`, which is what gets `/dev/dri`, `/de
 | `nvidia`  | default | an `nvidia` GPU      | CUDA, via the NVIDIA container runtime             |
 | `amd`     | `-rocm` | an `amdgpu` GPU      | ROCm OpenCL                                        |
 
-`generic` carries no hardware requirement deliberately: it is the variant every server can install, and Frigate falls back to CPU when it finds no usable OpenCL device.
+`generic` carries no hardware requirement deliberately: it is the variant every server can install, and Frigate falls back to CPU in Auto mode when it finds no usable OpenCL device.
 
-**The Intel path is narrower than "has an Intel iGPU".** The image bundles a current `intel-compute-runtime`, which supports Gen12 (Tiger Lake / Arc / Xe) and newer only — Intel moved Gen8–Gen11 to a separate legacy runtime that this image does not carry. On an older iGPU the runtime refuses the device outright (`FATAL: Unknown device: deviceId: <id>`), `clinfo` reports zero platforms, and Frigate logs `Using CPU backend for scanning (no GPU detected)` and proceeds on CPU. Verified on a Comet Lake UHD (Gen9.5, PCI `8086:9bca`), which does **not** work. Nothing breaks; it is simply slower than the hardware suggests.
+**The Intel path is narrower than "has an Intel iGPU".** The image bundles a current `intel-compute-runtime`, which supports Gen12 (Tiger Lake / Arc / Xe) and newer only — Intel moved Gen8–Gen11 to a separate legacy runtime that this image does not carry. On an older iGPU the runtime refuses the device outright (`FATAL: Unknown device: deviceId: <id>`), `clinfo` reports zero platforms, and Frigate logs `Using CPU backend for scanning (no GPU detected)` and proceeds on CPU. Verified on a Comet Lake UHD (Gen9.5, PCI `8086:9bca`), which does **not** work. Set **Compute Backend** to **Auto** or **CPU** on an unsupported device. Explicit **GPU** mode requires a usable GPU to start.
 
 ## Volume and Data Layout
 
@@ -91,7 +91,7 @@ One model, `config.toml`, and the package owns roughly half of it. The other hal
 | `core.dataDir`                 | `/root/.bitcoin`, where Bitcoin's `public` volume is mounted        |
 | `core.zmqSequenceEndpoint`     | Bitcoin's ZMQ sequence address, resolved live                       |
 | `server.tcp`                   | always `tcp://[::]:50001`, so the listener accepts IPv4 and IPv6    |
-| `server.backendElectrumServer` | the selected backend's address, or empty when none is selected      |
+| `server.backendElectrumServer` | the selected backend's address, omitted when none is available      |
 | `limits.excludedSubnets`       | upstream loopback defaults plus StartOS's current TLS-proxy address |
 
 `index.startHeight`, `index.cacheSize`, `scan.computeBackend`, and `scan.batchSize` are seeded once and thereafter belong to the **Configure Frigate** action. Those four are watched rather than rewritten: a hand edit survives, and changing any of them — by hand or through the action — restarts Frigate so the new value takes effect, since Frigate never re-reads its config while running.
@@ -165,7 +165,7 @@ Two checks, both keyed on whether the Electrum port has opened, which happens on
 
 While the installed Bitcoin is too old to publish its `public` volume, Frigate mounts nothing from it and runs no daemon: a lone `bitcoin` check, "Bitcoin Connection", fails and asks for Bitcoin to be updated. The installed manifest is watched, so updating Bitcoin starts Frigate normally.
 
-A **failing** `primary` — as opposed to a loading one — means Frigate started but never got as far as announcing an index. Check the service logs for a connection refused against Bitcoin's RPC or ZMQ port, and check that Bitcoin's **Auto-Configure** task is clear; ZMQ turned off is the usual cause. Readiness deliberately keys off that announcement, which Frigate emits within a few seconds of launch, rather than off its progress lines, which it emits only every 30 seconds: keying off progress would leave a perfectly healthy service reporting failure for the first half-minute of every start. Once indexing has begun, both checks report _loading_, and `sync-progress` shows the block it has reached; that state is normal and can persist for days on a first index. Both go green together when the port opens.
+A **failing** `primary` — as opposed to a loading one — means Frigate started but never got as far as announcing an index. Check the service logs for a connection refused against Bitcoin's RPC or ZMQ port, and check that Bitcoin's **Auto-Configure** task is clear; ZMQ turned off is the usual cause. `No GPU detected, but "computeBackend" is set to "GPU"` in the log means Frigate exited at startup because **Compute Backend** is **GPU** and it found no usable GPU; set it to **Auto** or **CPU**. Readiness deliberately keys off that announcement, which Frigate emits within a few seconds of launch, rather than off its progress lines, which it emits only every 30 seconds: keying off progress would leave a perfectly healthy service reporting failure for the first half-minute of every start. Once indexing has begun, both checks report _loading_, and `sync-progress` shows the block it has reached; that state is normal and can persist for days on a first index. Both go green together when the port opens.
 
 Two behaviors around those checks look like faults and are not. **Frigate restarts several times whenever Bitcoin restarts**: it exits rather than reconnecting when Bitcoin's RPC goes away — first on the missing `.cookie`, then on `Loading block index…` while Bitcoin comes back — so StartOS restarts it a handful of times over ten to fifteen seconds, backing off between attempts, until Bitcoin is answering. The index survives; Frigate resumes from the last block it wrote. A loop that does _not_ settle means Bitcoin itself is looping, so read Bitcoin's logs rather than Frigate's. And **`sync-progress` that has not moved in hours** on a GPU backend is usually a batch too large for the card: lower **Batch Size** through Configure Frigate, and set **Compute Backend** to `CPU` to confirm the GPU is the cause if it still hangs.
 
@@ -208,7 +208,6 @@ file_models:
   - store.json
 startos_managed_env_vars:
   - NETWORK
-  - JAVA_TOOL_OPTIONS
 dependencies:
   - bitcoind # required; its public volume is mounted read-only at /root/.bitcoin
   - fulcrum # optional, recommended

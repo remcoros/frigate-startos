@@ -6,11 +6,11 @@ import { long, short } from './i18n'
 // the digest is what selects the image, and the tag rides along only to keep
 // this readable. Both must be re-resolved together on a bump — see UPDATING.md.
 const defaultSource = {
-  dockerTag: `ghcr.io/remcoros/frigate-docker:${FRIGATE_VERSION}@sha256:218cc79bdcd300651f516d3e40ae43dcc48763329f223133c9d606f039c22f8b`,
+  dockerTag: `ghcr.io/remcoros/frigate-docker:${FRIGATE_VERSION}@sha256:86dbc41d647f087b0c06e3a51855d3ad1741ee8846ef7d4905330ef7e34bc4bf`,
 }
 
 const rocmSource = {
-  dockerTag: `ghcr.io/remcoros/frigate-docker:${FRIGATE_VERSION}-rocm@sha256:1cf651c4f3ab4a135fbdda3b4bfe172ef9c278ec4ca3a79c4c212029d20c9348`,
+  dockerTag: `ghcr.io/remcoros/frigate-docker:${FRIGATE_VERSION}-rocm@sha256:425d47742aba89e1d0b1c5e922f24a5f7e719672aaa8751425bcb9eeeb68ad3d`,
 }
 
 const images = {

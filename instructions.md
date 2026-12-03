@@ -39,9 +39,9 @@ Lowering the start height later re-indexes the gap; raising it does not delete a
 
 ## Using a GPU
 
-Frigate can scan far faster on a GPU. **Compute Backend** in **Configure Frigate** defaults to **Auto**, which uses a GPU when it finds one and the CPU when it doesn't.
+Frigate can scan far faster on a GPU. **Compute Backend** in **Configure Frigate** defaults to **Auto**, which uses a GPU when it finds one and the CPU when it doesn't. If you select **GPU** and Frigate cannot find a supported device, switch back to **Auto** or select **CPU** so it can start.
 
-Which GPUs are usable depends on the hardware in your server. NVIDIA and AMD cards each need their own build of this package, which StartOS picks for you at install. Intel integrated graphics use the standard build, but only recent ones (roughly 11th-generation Core and newer) — an older Intel chip is not recognised and Frigate falls back to the CPU.
+Which GPUs are usable depends on the hardware in your server. NVIDIA and AMD cards each need their own build of this package, which StartOS picks for you at install. Intel integrated graphics use the standard build, but only recent ones (roughly 11th-generation Core and newer) — an older Intel chip is not recognised and Frigate in **Auto** mode falls back to the CPU.
 
 If you are unsure, start it and read the log: Frigate reports either `Using CPU backend for scanning (no GPU detected)` or the GPU it picked, on every launch. Falling back to CPU costs speed and nothing else.
 
