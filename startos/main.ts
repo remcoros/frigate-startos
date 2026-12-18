@@ -69,24 +69,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
       internalPort: zmqPortTransaction,
     })
     .const()
+  const electrumBindings = {
+    fulcrum: { hostId: fulcrumHostId, internalPort: fulcrumPort },
+    electrs: { hostId: electrsHostId, internalPort: electrsPort },
+  }
   const backendAddress =
-    selection === 'fulcrum'
-      ? await sdk.host
+    selection === 'none'
+      ? null
+      : await sdk.host
           .getBridgeAddress(effects, {
-            packageId: 'fulcrum',
-            hostId: fulcrumHostId,
-            internalPort: fulcrumPort,
+            packageId: selection,
+            ...electrumBindings[selection],
+            ssl: false,
           })
           .const()
-      : selection === 'electrs'
-        ? await sdk.host
-            .getBridgeAddress(effects, {
-              packageId: 'electrs',
-              hostId: electrsHostId,
-              internalPort: electrsPort,
-            })
-            .const()
-        : null
 
   await config.merge(
     effects,
