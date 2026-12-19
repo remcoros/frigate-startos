@@ -9,7 +9,9 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Frigate](https://github.com/sparrowwallet/frigate) is an experimental Electrum server from the Sparrow Wallet team. It scans the chain for Silent Payments (BIP352) on a wallet's behalf using ephemeral client keys, keeps the resulting tweak index in DuckDB, and can offload the scan to a GPU. It is not the Frigate NVR project.
+[Frigate](https://github.com/sparrowwallet/frigate) is an experimental Electrum server from the Sparrow Wallet team. It scans the chain for Silent Payments (BIP352) on a wallet's behalf, keeps a tweak index in DuckDB, and can offload the scan to a GPU. It is not the Frigate NVR project.
+
+The wallet shares its private scan key and public spend key for server-side matching. Frigate holds them in memory for the client session. A server operator can identify the wallet's matching incoming Silent Payments but cannot spend them using those keys. See [Frigate's scanning model](https://github.com/sparrowwallet/frigate/blob/1.6.2/README.md#how-it-works).
 
 - **Upstream repo:** <https://github.com/sparrowwallet/frigate>
 - **Wrapper repo:** <https://github.com/Start9-Community/frigate-startos>
@@ -81,7 +83,11 @@ Bitcoin's `public` volume is also mounted, read-only, at `/root/.bitcoin`. It ho
 
 One model, `config.toml`, and the package owns roughly half of it. The other half is yours to set through an action.
 
-`config.toml` is seeded with the package's defaults on install, then partially rewritten on every start. The keys the package re-asserts each time are the ones that describe where Bitcoin is, and a hand edit to any of them will not survive a restart:
+`config.toml` is seeded with the package's defaults and merged with StartOS connection settings on each start. The merge preserves custom settings outside the keys the package manages. If `config.toml` or `store.json` has invalid syntax, the package saves the original next to it as `<file>.unparseable-<timestamp>` and rebuilds the file.
+
+A valid backend selection in `store.json` takes precedence. If the selection is missing or invalid, Frigate recovers it from a recognized legacy address or a unique match to a current plaintext Fulcrum or Electrs bridge binding. When the saved address cannot be matched, Frigate keeps it and pauses startup. Restore the matching binding or choose an Electrum backend in **Configure Frigate** to continue.
+
+StartOS manages these keys on every start.
 
 | Key                            | Value the package writes                                            |
 | ------------------------------ | ------------------------------------------------------------------- |
@@ -171,9 +177,7 @@ Two behaviors around those checks look like faults and are not. **Frigate restar
 
 ## Backups and Restore
 
-The volume is copied wholesale — `sdk.Backups.ofVolumes('main')` — minus the index.
-
-`db/` is excluded. The DuckDB tweak index is derived data: it is large, it changes constantly, and it can be rebuilt from the chain. What the backup does keep is `config.toml` and `store.json`, so a restored instance comes back with the same settings and the same backend selection.
+Backups keep `config.toml` and `store.json`, including your backend selection. They exclude the rebuildable DuckDB index (`db/`), the duplicate `frigate.log`, and local `.unparseable-*` copies of those two settings files. The next backup to a target removes any matching files still present on that target.
 
 A restored instance therefore has to re-index from the configured start height before it will serve. Bitcoin must be present and synced first, exactly as on a fresh install.
 

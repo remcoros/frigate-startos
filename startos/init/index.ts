@@ -5,7 +5,6 @@ import { versionGraph } from '../versions'
 import { actions } from '../actions'
 import { restoreInit } from '../backups'
 import { dependencies } from '../dependencies'
-import { createDefaultConfig } from '../fileModels/config.toml'
 import { setConfig } from '../actions/config'
 import { ensureStore } from '../fileModels/store.json'
 import { i18n } from '../i18n'
@@ -13,7 +12,6 @@ import { i18n } from '../i18n'
 type InitKind = 'install' | 'update' | 'restore' | null
 
 async function setupConfig(effects: T.Effects, kind: InitKind) {
-  await createDefaultConfig(effects)
   await ensureStore(effects)
 
   if (kind === 'install') {
@@ -28,8 +26,8 @@ export const init = sdk.setupInit(
   versionGraph,
   setInterfaces,
   actions,
-  dependencies,
   setupConfig,
+  dependencies,
 )
 
 export const uninit = sdk.setupUninit(versionGraph)

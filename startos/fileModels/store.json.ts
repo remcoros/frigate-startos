@@ -1,28 +1,39 @@
 import { FileHelper, T, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
 import {
-  config,
+  ElectrumBackend,
   ElectrumServerType,
-  legacyElectrumServerByUrl,
-} from './config.toml'
+  getElectrumBridgeAddress,
+  recoverElectrumBackend,
+} from '../electrumBackend'
+import { config } from './config.toml'
 
-const shape = z.looseObject({
-  electrumServer: z
-    .union([z.literal('fulcrum'), z.literal('electrs'), z.literal('none')])
-    .catch('none'),
-})
+const shape = (fallback?: ElectrumServerType) =>
+  z.looseObject({
+    electrumServer: z
+      .enum(['fulcrum', 'electrs', 'none'])
+      .optional()
+      .catch(undefined)
+      .transform((backend) => backend ?? fallback),
+  })
 
-export const store = FileHelper.json(
-  { base: sdk.volumes.main, subpath: '/store.json' },
-  shape,
-)
+const storePath = { base: sdk.volumes.main, subpath: '/store.json' }
+export const store = FileHelper.json(storePath, shape())
 
-export async function ensureStore(effects: T.Effects) {
-  if (await store.read().once()) return
-  const existingBackend = (await config.read().once())?.server
-    .backendElectrumServer
-  const electrumServer: ElectrumServerType = existingBackend
-    ? (legacyElectrumServerByUrl[existingBackend] ?? 'none')
-    : 'none'
-  await store.write(effects, { electrumServer })
+export async function ensureStore(
+  effects: T.Effects,
+  readAddress: (backend: ElectrumBackend) => Promise<string | null> = (
+    backend,
+  ) => getElectrumBridgeAddress(effects, backend).once(),
+) {
+  await config.merge(effects, {})
+  await store.merge(effects, {})
+  if ((await store.read().once())?.electrumServer !== undefined) return
+
+  const savedUrl = (await config.read().once())?.server.backendElectrumServer
+  const recovered = await recoverElectrumBackend(effects, savedUrl, readAddress)
+  if (recovered === undefined) return
+
+  // Apply the fallback under the file lock so a concurrent valid choice wins.
+  await FileHelper.json(storePath, shape(recovered)).merge(effects, {})
 }

@@ -8,7 +8,9 @@
 
 ## What you get on StartOS
 
-An Electrum server that scans the blockchain for Silent Payments on your wallet's behalf, without learning which payments are yours. Point a Silent Payments wallet at Frigate's Electrum address and it can find its incoming payments without downloading the chain itself.
+Frigate is an Electrum server that scans for incoming Silent Payments on your wallet's behalf without requiring your wallet to download the blockchain.
+
+Your wallet shares its private scan key and public spend key with Frigate. Frigate keeps those keys in memory for the session and uses them to identify your matching incoming Silent Payments. The keys do not let the server spend your funds. Run Frigate yourself or connect only to a server you trust.
 
 Frigate answers Silent Payments queries and nothing else. To use it as your wallet's only server, pair it with **Fulcrum** or **Electrs**, which answer ordinary address lookups; Frigate forwards those to whichever one you select.
 
@@ -25,6 +27,10 @@ Frigate 1.6 adds limits that protect a public Electrum server from too many conn
 5. **Connect your wallet** to Frigate's Electrum address.
 
 If Frigate's **Bitcoin Connection** check asks you to update Bitcoin, install Bitcoin's update; Frigate starts on its own once it is done.
+
+If the service log says Frigate rebuilt a settings file, open **Configure Frigate** and review your Electrum backend and indexing settings. Frigate keeps a local copy of the original file.
+
+If the **Electrum Server** check asks you to select a backend, open **Configure Frigate** and choose Fulcrum, Electrs, or None to continue startup.
 
 ## Choosing a start height
 
