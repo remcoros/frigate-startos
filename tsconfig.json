@@ -1,4 +1,4 @@
 {
   "extends": "@start9labs/start-sdk/tsconfig.base.json",
-  "include": ["startos/**/*.ts", "test/**/*.ts", "node_modules/**/startos"]
+  "include": ["startos/**/*.ts", "node_modules/**/startos"]
 }

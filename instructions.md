@@ -30,7 +30,7 @@ If Frigate's **Bitcoin Connection** check asks you to update Bitcoin, install Bi
 
 If the service log says Frigate rebuilt a settings file, open **Configure Frigate** and review your Electrum backend and indexing settings. Frigate keeps a local copy of the original file.
 
-If the **Electrum Server** check asks you to select a backend, open **Configure Frigate** and choose Fulcrum, Electrs, or None to continue startup.
+If a task or health check asks you to select an Electrum backend, open **Configure Frigate**, choose Fulcrum, Electrs, or None, and save to continue startup.
 
 ## Choosing a start height
 

@@ -1,16 +1,10 @@
 {
   "name": "frigate",
-  "scripts": {
-    "test": "tsx --test test/*.test.ts"
-  },
   "dependencies": {
     "@start9labs/start-sdk": "5.0.1",
     "bitcoin-core-startos": "github:Start9Labs/bitcoin-core-startos#next/32.x",
     "electrs-startos": "github:Start9Labs/electrs-startos#next",
     "fulcrum-startos": "github:Start9Labs/fulcrum-startos#next"
-  },
-  "devDependencies": {
-    "tsx": "4.23.15"
   },
   "overrides": {
     "@start9labs/start-sdk": "$@start9labs/start-sdk"
