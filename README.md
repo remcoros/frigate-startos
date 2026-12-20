@@ -9,7 +9,9 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Frigate](https://github.com/sparrowwallet/frigate) is an experimental Electrum server from the Sparrow Wallet team. It scans the chain for Silent Payments (BIP352) on a wallet's behalf using ephemeral client keys, keeps the resulting tweak index in DuckDB, and can offload the scan to a GPU. It is not the Frigate NVR project.
+[Frigate](https://github.com/sparrowwallet/frigate) is an experimental Electrum server from the Sparrow Wallet team. It scans the chain for Silent Payments (BIP352) on a wallet's behalf, keeps a tweak index in DuckDB, and can offload the scan to a GPU. It is not the Frigate NVR project.
+
+The wallet shares its private scan key and public spend key for server-side matching. Frigate holds them in memory for the client session. A server operator can identify the wallet's matching incoming Silent Payments but cannot spend them using those keys. See [Frigate's scanning model](https://github.com/sparrowwallet/frigate/blob/1.6.2/README.md#how-it-works).
 
 - **Upstream repo:** <https://github.com/sparrowwallet/frigate>
 - **Wrapper repo:** <https://github.com/Start9-Community/frigate-startos>
@@ -81,7 +83,11 @@ Bitcoin's `public` volume is also mounted, read-only, at `/root/.bitcoin`. It ho
 
 One model, `config.toml`, and the package owns roughly half of it. The other half is yours to set through an action.
 
-`config.toml` is seeded with the package's defaults on install, then partially rewritten on every start. The keys the package re-asserts each time are the ones that describe where Bitcoin is, and a hand edit to any of them will not survive a restart:
+`config.toml` is seeded with the package's defaults and merged with StartOS connection settings on each start. The merge preserves custom settings outside the keys the package manages. If `config.toml` or `store.json` has invalid syntax, the package saves the original next to it as `<file>.unparseable-<timestamp>` and rebuilds the file.
+
+A valid backend selection in `store.json` takes precedence. If the selection is missing or invalid, Frigate recovers it from a recognized legacy address or a unique match to a current plaintext Fulcrum or Electrs bridge binding. When the saved address cannot be matched, Frigate keeps it without forwarding to it and raises the critical **Configure Frigate** task. Frigate does not start until an Electrum backend is chosen there.
+
+The package rewrites the keys in this table on every start, replacing any manual edits to them.
 
 | Key                            | Value the package writes                                            |
 | ------------------------------ | ------------------------------------------------------------------- |
@@ -150,7 +156,7 @@ One action, and the service is unusable until it has been run once.
 
 Two, both `critical`, both raised at install. A critical task blocks the service from starting and replaces the ordinary controls until it is cleared.
 
-**Configure Frigate** (on Frigate) — raised once, on install. Cleared by running the **Configure Frigate** action. It does not come back.
+**Configure Frigate** (on Frigate) — raised on install, and again at each service initialization while no Electrum backend is selected and none can be recovered (see File Models). Cleared by running the **Configure Frigate** action.
 
 **Auto-Configure** (on **Bitcoin**, not on Frigate) — raised whenever Bitcoin's configuration does not have `txindex` on, pruning off, and ZMQ on. Cleared by running Bitcoin's **Auto-Configure** action, which sets all three. It returns if any of them is later turned off. The user sees this prompt on Bitcoin's page, where nothing identifies Frigate as the service that asked for it.
 
@@ -165,15 +171,15 @@ Two checks, both keyed on whether the Electrum port has opened, which happens on
 
 While the installed Bitcoin is too old to publish its `public` volume, Frigate mounts nothing from it and runs no daemon: a lone `bitcoin` check, "Bitcoin Connection", fails and asks for Bitcoin to be updated. The installed manifest is watched, so updating Bitcoin starts Frigate normally.
 
-A **failing** `primary` — as opposed to a loading one — means Frigate started but never got as far as announcing an index. Check the service logs for a connection refused against Bitcoin's RPC or ZMQ port, and check that Bitcoin's **Auto-Configure** task is clear; ZMQ turned off is the usual cause. `No GPU detected, but "computeBackend" is set to "GPU"` in the log means Frigate exited at startup because **Compute Backend** is **GPU** and it found no usable GPU; set it to **Auto** or **CPU**. Readiness deliberately keys off that announcement, which Frigate emits within a few seconds of launch, rather than off its progress lines, which it emits only every 30 seconds: keying off progress would leave a perfectly healthy service reporting failure for the first half-minute of every start. Once indexing has begun, both checks report _loading_, and `sync-progress` shows the block it has reached; that state is normal and can persist for days on a first index. Both go green together when the port opens.
+If startup reaches an unresolved backend selection, Frigate runs no daemon. The `primary` check fails and asks for a backend to be chosen in **Configure Frigate**.
+
+Otherwise, a **failing** `primary` — as opposed to a loading one — means Frigate started but never got as far as announcing an index. Check the service logs for a connection refused against Bitcoin's RPC or ZMQ port, and check that Bitcoin's **Auto-Configure** task is clear; ZMQ turned off is the usual cause. `No GPU detected, but "computeBackend" is set to "GPU"` in the log means Frigate exited at startup because **Compute Backend** is **GPU** and it found no usable GPU; set it to **Auto** or **CPU**. Readiness deliberately keys off that announcement, which Frigate emits within a few seconds of launch, rather than off its progress lines, which it emits only every 30 seconds: keying off progress would leave a perfectly healthy service reporting failure for the first half-minute of every start. Once indexing has begun, both checks report _loading_, and `sync-progress` shows the block it has reached; that state is normal and can persist for days on a first index. Both go green together when the port opens.
 
 Two behaviors around those checks look like faults and are not. **Frigate restarts several times whenever Bitcoin restarts**: it exits rather than reconnecting when Bitcoin's RPC goes away — first on the missing `.cookie`, then on `Loading block index…` while Bitcoin comes back — so StartOS restarts it a handful of times over ten to fifteen seconds, backing off between attempts, until Bitcoin is answering. The index survives; Frigate resumes from the last block it wrote. A loop that does _not_ settle means Bitcoin itself is looping, so read Bitcoin's logs rather than Frigate's. And **`sync-progress` that has not moved in hours** on a GPU backend is usually a batch too large for the card: lower **Batch Size** through Configure Frigate, and set **Compute Backend** to `CPU` to confirm the GPU is the cause if it still hangs.
 
 ## Backups and Restore
 
-The volume is copied wholesale — `sdk.Backups.ofVolumes('main')` — minus the index.
-
-`db/` is excluded. The DuckDB tweak index is derived data: it is large, it changes constantly, and it can be rebuilt from the chain. What the backup does keep is `config.toml` and `store.json`, so a restored instance comes back with the same settings and the same backend selection.
+Backups keep `config.toml` and `store.json`, including your backend selection. They exclude the rebuildable DuckDB index (`db/`), the duplicate `frigate.log`, and local `.unparseable-*` copies of those two settings files. The next backup to a target removes any matching files still present on that target.
 
 A restored instance therefore has to re-index from the configured start height before it will serve. Bitcoin must be present and synced first, exactly as on a fresh install.
 

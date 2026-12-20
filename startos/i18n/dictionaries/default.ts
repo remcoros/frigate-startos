@@ -9,6 +9,7 @@ const dict = {
   'Fully synced': 6,
   'Bitcoin Connection': 7,
   'Update Bitcoin so Frigate can connect to it': 8,
+  'Open Configure Frigate to select your Electrum backend': 9,
 
   // interfaces.ts
   'Electrum (SSL)': 100,

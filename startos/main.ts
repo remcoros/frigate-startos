@@ -6,25 +6,22 @@ import {
   zmqHostId,
   zmqPortTransaction,
 } from 'bitcoin-core-startos/startos/utils'
-import {
-  electrumHostId as electrsHostId,
-  port as electrsPort,
-} from 'electrs-startos/startos/utils'
-import {
-  electrumPort as fulcrumPort,
-  mainHostId as fulcrumHostId,
-} from 'fulcrum-startos/startos/utils'
+import { getElectrumBridgeAddress } from './electrumBackend'
 import {
   config,
   excludedSubnetsForStartosProxy,
 } from './fileModels/config.toml'
-import { store } from './fileModels/store.json'
+import { ensureStore, store } from './fileModels/store.json'
 import { sdk } from './sdk'
 import { i18n } from './i18n'
 import { electrumPort, stdoutLines } from './utils'
 
 export const main = sdk.setupMain(async ({ effects }) => {
   console.info(i18n('Starting Frigate...'))
+
+  await ensureStore(effects, (backend) =>
+    getElectrumBridgeAddress(effects, backend).const(),
+  )
 
   // An older Bitcoin lacks the public volume, and mounting a missing volume fails the start.
   const hasRpcVolume = await sdk
@@ -51,8 +48,26 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // main unless the selected provider or its assigned bridge port changes.
   await config.read(({ index, scan }) => ({ index, scan })).const(effects)
 
-  const selection =
-    (await store.read((value) => value.electrumServer).const(effects)) ?? 'none'
+  const selection = await store
+    .read((value) => value.electrumServer)
+    .const(effects)
+  if (selection == null) {
+    // Keep the unresolved URL available for recovery and never forward to it.
+    return sdk.Daemons.of(effects).addHealthCheck('primary', {
+      ready: {
+        display: i18n('Electrum Server'),
+        trigger: sdk.trigger.onceTrigger,
+        gracePeriod: 0,
+        fn: () => ({
+          result: 'failure',
+          message: i18n(
+            'Open Configure Frigate to select your Electrum backend',
+          ),
+        }),
+      },
+      requires: [],
+    })
+  }
   const startosProxyIp = await sdk.getOsIp(effects)
   const rpcAddress = await sdk.host
     .getBridgeAddress(effects, {
@@ -69,20 +84,10 @@ export const main = sdk.setupMain(async ({ effects }) => {
       internalPort: zmqPortTransaction,
     })
     .const()
-  const electrumBindings = {
-    fulcrum: { hostId: fulcrumHostId, internalPort: fulcrumPort },
-    electrs: { hostId: electrsHostId, internalPort: electrsPort },
-  }
   const backendAddress =
     selection === 'none'
       ? null
-      : await sdk.host
-          .getBridgeAddress(effects, {
-            packageId: selection,
-            ...electrumBindings[selection],
-            ssl: false,
-          })
-          .const()
+      : await getElectrumBridgeAddress(effects, selection).const()
 
   await config.merge(
     effects,
@@ -117,7 +122,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
     },
     sdk.Mounts.of()
       .mountVolume({
-        volumeId: 'main',
+        volume: sdk.volumes.main,
         subpath: null,
         mountpoint: '/root/.frigate',
         readonly: false,

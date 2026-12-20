@@ -1,11 +1,12 @@
 import { sdk } from '../sdk'
 import { i18n } from '../i18n'
+import { ElectrumServerType } from '../electrumBackend'
 import {
-  createDefaultConfig,
   config,
-  ElectrumServerType,
   indexStartHeightDefault,
   isCacheSize,
+  minBatchSize,
+  minIndexStartHeight,
 } from '../fileModels/config.toml'
 import { ensureStore, store } from '../fileModels/store.json'
 
@@ -69,7 +70,7 @@ const inputSpec = InputSpec.of({
         ),
         required: true,
         integer: true,
-        min: 0,
+        min: minIndexStartHeight,
         max: null,
         default: indexStartHeightDefault,
       }),
@@ -106,7 +107,7 @@ const inputSpec = InputSpec.of({
         ),
         required: true,
         integer: true,
-        min: 1,
+        min: minBatchSize,
         max: null,
         default: 300000,
       }),
@@ -129,14 +130,13 @@ export const setConfig = sdk.Action.withInput(
   inputSpec,
 
   async ({ effects }) => {
-    await createDefaultConfig(effects)
     await ensureStore(effects)
     const currentConfig = (await config.read().once())!
     const currentStore = (await store.read().once())!
 
     return {
       electrumServer: {
-        selection: currentStore.electrumServer,
+        selection: currentStore.electrumServer ?? 'none',
         value: {},
       },
       advanced: {
